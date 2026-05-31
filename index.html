@@ -1,0 +1,909 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>汉诺塔可视化求解器</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f7fb;
+      --panel: #ffffff;
+      --text: #172033;
+      --muted: #647084;
+      --line: #dce2ec;
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --ok: #059669;
+      --warn: #f59e0b;
+      --bad: #dc2626;
+      --shadow: 0 18px 50px rgba(23, 32, 51, 0.10);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+      color: var(--text);
+      background: linear-gradient(180deg, #eef3ff 0%, var(--bg) 42%);
+    }
+
+    .app {
+      width: min(1180px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 28px 0;
+    }
+
+    header {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(28px, 4vw, 44px);
+      line-height: 1.1;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(92px, 1fr));
+      gap: 10px;
+      min-width: min(430px, 100%);
+    }
+
+    .stat {
+      padding: 12px 14px;
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid rgba(220, 226, 236, 0.85);
+      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(23, 32, 51, 0.06);
+    }
+
+    .stat span {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .stat strong {
+      display: block;
+      margin-top: 4px;
+      font-size: 22px;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 330px;
+      gap: 18px;
+      align-items: start;
+    }
+
+    .stage,
+    .side {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+    }
+
+    .stage {
+      min-height: 560px;
+      padding: 24px 24px 32px;
+      overflow: hidden;
+    }
+
+    .notice {
+      min-height: 22px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .board {
+      position: relative;
+      height: 430px;
+      margin-top: 24px;
+      border-radius: 8px;
+      background:
+        linear-gradient(180deg, rgba(37, 99, 235, 0.08), rgba(255, 255, 255, 0) 45%),
+        linear-gradient(180deg, #ffffff 0%, #f9fbff 100%);
+      border: 1px solid #edf1f7;
+      overflow: hidden;
+      touch-action: manipulation;
+      --move-duration: 520ms;
+    }
+
+    .base {
+      position: absolute;
+      left: 6%;
+      right: 6%;
+      bottom: 56px;
+      height: 16px;
+      border-radius: 999px;
+      background: #293449;
+      box-shadow: inset 0 -4px 0 rgba(255, 255, 255, 0.12);
+    }
+
+    .peg-hit {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 33.333%;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .peg-hit:nth-of-type(2) {
+      left: 33.333%;
+    }
+
+    .peg-hit:nth-of-type(3) {
+      left: 66.666%;
+    }
+
+    .peg-hit:hover {
+      transform: none;
+    }
+
+    .peg {
+      position: absolute;
+      bottom: 56px;
+      width: 14px;
+      height: 280px;
+      transform: translateX(-50%);
+      border-radius: 999px 999px 3px 3px;
+      background: linear-gradient(90deg, #475569, #1f2937);
+      pointer-events: none;
+    }
+
+    .peg-label {
+      position: absolute;
+      bottom: 16px;
+      transform: translateX(-50%);
+      color: var(--muted);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      pointer-events: none;
+    }
+
+    .disk {
+      position: absolute;
+      height: 28px;
+      border-radius: 999px;
+      transform: translateX(-50%);
+      display: grid;
+      place-items: center;
+      color: rgba(255, 255, 255, 0.94);
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: inset 0 -5px 0 rgba(0, 0, 0, 0.13), 0 8px 16px rgba(23, 32, 51, 0.15);
+      transition:
+        left var(--move-duration) cubic-bezier(0.22, 1, 0.36, 1),
+        bottom var(--move-duration) cubic-bezier(0.22, 1, 0.36, 1),
+        width var(--move-duration) cubic-bezier(0.22, 1, 0.36, 1),
+        outline 160ms ease,
+        box-shadow 160ms ease;
+      user-select: none;
+      cursor: pointer;
+      touch-action: none;
+    }
+
+    .board.no-animate .disk {
+      transition: none;
+    }
+
+    .disk:hover {
+      transform: translateX(-50%);
+    }
+
+    .disk.top {
+      outline: 2px solid rgba(255, 255, 255, 0.68);
+    }
+
+    .disk.dragging {
+      transform: translate(-50%, -50%);
+      transition: none;
+      pointer-events: none;
+      z-index: 20;
+      box-shadow: inset 0 -5px 0 rgba(0, 0, 0, 0.13), 0 22px 34px rgba(37, 99, 235, 0.28);
+      outline: 3px solid rgba(37, 99, 235, 0.35);
+    }
+
+    .disk.selected {
+      outline: 3px solid rgba(255, 255, 255, 0.96);
+      box-shadow:
+        inset 0 -5px 0 rgba(0, 0, 0, 0.13),
+        0 0 0 4px rgba(255, 255, 255, 0.34),
+        0 0 24px rgba(255, 255, 255, 0.72),
+        0 10px 20px rgba(23, 32, 51, 0.16);
+      z-index: 10;
+    }
+
+    .disk.moving {
+      box-shadow: inset 0 -5px 0 rgba(0, 0, 0, 0.13), 0 16px 26px rgba(245, 158, 11, 0.34);
+      outline: 3px solid rgba(245, 158, 11, 0.48);
+      z-index: 10;
+    }
+
+    .controls {
+      display: grid;
+      gap: 16px;
+      padding: 18px;
+    }
+
+    .field {
+      display: grid;
+      gap: 8px;
+    }
+
+    label {
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--primary);
+    }
+
+    .range-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .value {
+      min-width: 54px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      color: var(--primary-dark);
+      background: #eaf1ff;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    .buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 8px;
+      padding: 11px 12px;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      color: var(--text);
+      background: #edf2f7;
+      transition: transform 160ms ease, background 160ms ease, color 160ms ease;
+    }
+
+    .controls button:hover {
+      transform: translateY(-1px);
+    }
+
+    button.primary {
+      color: #ffffff;
+      background: var(--primary);
+    }
+
+    button.primary:hover {
+      background: var(--primary-dark);
+    }
+
+    button.success {
+      color: #ffffff;
+      background: var(--ok);
+    }
+
+    button.danger {
+      color: #ffffff;
+      background: var(--bad);
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.55;
+      transform: none;
+    }
+
+    .move-panel {
+      border-top: 1px solid var(--line);
+      padding: 16px 18px 18px;
+    }
+
+    .move-panel h2 {
+      margin: 0 0 10px;
+      font-size: 16px;
+    }
+
+    .move-list {
+      height: 244px;
+      margin: 0;
+      padding: 0;
+      overflow: auto;
+      list-style: none;
+      border: 1px solid #edf1f7;
+      border-radius: 8px;
+      background: #fbfcff;
+    }
+
+    .move-list li {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 10px;
+      border-bottom: 1px solid #edf1f7;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .move-list li:last-child {
+      border-bottom: 0;
+    }
+
+    .move-list li.active {
+      color: var(--text);
+      background: #fff7e8;
+      font-weight: 700;
+    }
+
+    .empty {
+      padding: 16px 10px;
+      color: var(--muted);
+    }
+
+    @media (max-width: 900px) {
+      header,
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      header {
+        display: grid;
+      }
+
+      .stage {
+        min-height: 500px;
+        padding: 16px;
+      }
+
+      .board {
+        height: 390px;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .app {
+        width: min(100% - 20px, 1180px);
+        padding: 18px 0;
+      }
+
+      .stats {
+        grid-template-columns: 1fr;
+      }
+
+      .buttons {
+        grid-template-columns: 1fr;
+      }
+
+      .disk {
+        height: 24px;
+        font-size: 11px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <div>
+        <h1>汉诺塔可视化求解器</h1>
+        <p class="subtitle">调整圆盘数量和演示速度，既可以自动查看最优解，也可以点击圆盘自己尝试求解。</p>
+      </div>
+      <section class="stats" aria-label="求解统计">
+        <div class="stat">
+          <span>圆盘数量</span>
+          <strong id="diskStat">5</strong>
+        </div>
+        <div class="stat">
+          <span>已走 / 最优</span>
+          <strong><span id="stepStat">0</span>/<span id="totalStat">31</span></strong>
+        </div>
+        <div class="stat">
+          <span>状态</span>
+          <strong id="stateStat">就绪</strong>
+        </div>
+      </section>
+    </header>
+
+    <section class="layout">
+      <section class="stage" aria-label="汉诺塔演示区">
+        <div class="notice" id="notice">点击任意柱子的顶层圆盘，再点击目标柱子，即可手动移动。</div>
+        <div class="board" id="board">
+          <button class="peg-hit" data-peg="0" aria-label="选择 A 柱"></button>
+          <button class="peg-hit" data-peg="1" aria-label="选择 B 柱"></button>
+          <button class="peg-hit" data-peg="2" aria-label="选择 C 柱"></button>
+          <div class="base"></div>
+          <div class="peg" style="left: 18%"></div>
+          <div class="peg" style="left: 50%"></div>
+          <div class="peg" style="left: 82%"></div>
+          <div class="peg-label" style="left: 18%">A</div>
+          <div class="peg-label" style="left: 50%">B</div>
+          <div class="peg-label" style="left: 82%">C</div>
+        </div>
+      </section>
+
+      <aside class="side">
+        <div class="controls">
+          <div class="field">
+            <div class="range-row">
+              <label for="diskRange">圆盘数量 n</label>
+              <span class="value" id="diskValue">5</span>
+            </div>
+            <input id="diskRange" type="range" min="2" max="8" value="5">
+          </div>
+
+          <div class="field">
+            <div class="range-row">
+              <label for="speedRange">自动演示速度</label>
+              <span class="value" id="speedValue">中</span>
+            </div>
+            <input id="speedRange" type="range" min="1" max="5" value="3">
+          </div>
+
+          <div class="buttons">
+            <button class="primary" id="playBtn">自动求解</button>
+            <button id="pauseBtn" disabled>暂停</button>
+            <button id="stepBtn">自动单步</button>
+            <button class="success" id="undoBtn" disabled>撤回</button>
+            <button id="resetBtn">重置</button>
+            <button class="danger" id="clearSelectBtn" disabled>取消选择</button>
+          </div>
+        </div>
+
+        <div class="move-panel">
+          <h2>操作记录</h2>
+          <ol class="move-list" id="moveList"></ol>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <script>
+    const board = document.querySelector("#board");
+    const diskRange = document.querySelector("#diskRange");
+    const speedRange = document.querySelector("#speedRange");
+    const diskValue = document.querySelector("#diskValue");
+    const speedValue = document.querySelector("#speedValue");
+    const diskStat = document.querySelector("#diskStat");
+    const stepStat = document.querySelector("#stepStat");
+    const totalStat = document.querySelector("#totalStat");
+    const stateStat = document.querySelector("#stateStat");
+    const notice = document.querySelector("#notice");
+    const moveList = document.querySelector("#moveList");
+    const playBtn = document.querySelector("#playBtn");
+    const pauseBtn = document.querySelector("#pauseBtn");
+    const stepBtn = document.querySelector("#stepBtn");
+    const undoBtn = document.querySelector("#undoBtn");
+    const resetBtn = document.querySelector("#resetBtn");
+    const clearSelectBtn = document.querySelector("#clearSelectBtn");
+
+    const pegNames = ["A", "B", "C"];
+    const pegPositions = [18, 50, 82];
+    const diskColors = ["#2563eb", "#0891b2", "#059669", "#84cc16", "#f59e0b", "#f97316", "#dc2626", "#7c3aed"];
+    const speedLabels = ["极慢", "慢", "中", "快", "极快"];
+    const delayBySpeed = [1200, 900, 650, 430, 260];
+    const durationBySpeed = [760, 600, 460, 320, 190];
+
+    let diskCount = Number(diskRange.value);
+    let towers = [];
+    let solutionMoves = [];
+    let autoIndex = 0;
+    let userHistory = [];
+    let timer = null;
+    let running = false;
+    let selectedPeg = null;
+    let activeDisk = null;
+    let dragState = null;
+    let suppressNextClick = false;
+
+    function generateMoves(n, from, aux, to, result = []) {
+      if (n === 0) return result;
+      generateMoves(n - 1, from, to, aux, result);
+      result.push({ disk: n, from, to, mode: "auto" });
+      generateMoves(n - 1, aux, from, to, result);
+      return result;
+    }
+
+    function resetGame() {
+      stop(false);
+      diskCount = Number(diskRange.value);
+      towers = [[], [], []];
+      for (let disk = diskCount; disk >= 1; disk -= 1) {
+        towers[0].push(disk);
+      }
+      solutionMoves = generateMoves(diskCount, 0, 1, 2);
+      autoIndex = 0;
+      userHistory = [];
+      selectedPeg = null;
+      activeDisk = null;
+      dragState = null;
+      suppressNextClick = false;
+      diskValue.textContent = diskCount;
+      diskStat.textContent = diskCount;
+      totalStat.textContent = solutionMoves.length;
+      notice.textContent = `当前 n=${diskCount}，最优解需要 ${solutionMoves.length} 步。点击顶层圆盘可自行尝试。`;
+      playBtn.textContent = "自动求解";
+      render(false);
+      renderHistory();
+      updateStats("就绪");
+    }
+
+    function render(animate = true) {
+      const speedIndex = Number(speedRange.value) - 1;
+      board.style.setProperty("--move-duration", `${durationBySpeed[speedIndex]}ms`);
+      board.classList.toggle("no-animate", !animate);
+      const boardWidth = board.clientWidth;
+      const maxDiskWidth = Math.min(boardWidth * 0.27, 230);
+      const minDiskWidth = Math.max(boardWidth * 0.08, 58);
+      const widthStep = diskCount === 1 ? 0 : (maxDiskWidth - minDiskWidth) / (diskCount - 1);
+      const diskHeight = boardWidth < 520 ? 24 : 28;
+      const visibleDisks = new Set();
+
+      towers.forEach((tower, pegIndex) => {
+        tower.forEach((disk, stackIndex) => {
+          visibleDisks.add(String(disk));
+          let el = board.querySelector(`.disk[data-disk="${disk}"]`);
+          const isTop = stackIndex === tower.length - 1;
+          const width = minDiskWidth + (disk - 1) * widthStep;
+          if (!el) {
+            el = document.createElement("button");
+            el.type = "button";
+            el.className = "disk";
+            board.appendChild(el);
+          }
+          el.type = "button";
+          el.className = `disk${isTop ? " top" : ""}${pegIndex === selectedPeg && isTop ? " selected" : ""}${disk === activeDisk ? " moving" : ""}${dragState?.disk === disk ? " dragging" : ""}`;
+          el.dataset.peg = String(pegIndex);
+          el.dataset.disk = String(disk);
+          el.disabled = false;
+          el.setAttribute("aria-label", `${pegNames[pegIndex]} 柱顶层圆盘 ${disk}`);
+          el.style.left = `${pegPositions[pegIndex]}%`;
+          el.style.bottom = `${72 + stackIndex * (diskHeight + 4)}px`;
+          el.style.width = `${width}px`;
+          el.style.height = `${diskHeight}px`;
+          el.style.background = diskColors[(disk - 1) % diskColors.length];
+          el.textContent = disk;
+        });
+      });
+
+      board.querySelectorAll(".disk").forEach((el) => {
+        if (!visibleDisks.has(el.dataset.disk)) {
+          el.remove();
+        }
+      });
+
+      if (!animate) {
+        requestAnimationFrame(() => board.classList.remove("no-animate"));
+      }
+    }
+
+    function renderHistory() {
+      moveList.innerHTML = "";
+      if (userHistory.length === 0) {
+        const empty = document.createElement("li");
+        empty.className = "empty";
+        empty.textContent = "暂无操作。手动移动或自动单步后会显示在这里。";
+        moveList.appendChild(empty);
+        return;
+      }
+
+      const fragment = document.createDocumentFragment();
+      userHistory.forEach((move, index) => {
+        const item = document.createElement("li");
+        const tag = move.mode === "auto" ? "自动" : "手动";
+        item.className = index === userHistory.length - 1 ? "active" : "";
+        item.innerHTML = `<span>${index + 1}. ${tag}：圆盘 ${move.disk}</span><span>${pegNames[move.from]} → ${pegNames[move.to]}</span>`;
+        fragment.appendChild(item);
+      });
+      moveList.appendChild(fragment);
+      moveList.lastElementChild?.scrollIntoView({ block: "nearest" });
+    }
+
+    function updateStats(state) {
+      stepStat.textContent = userHistory.length;
+      stateStat.textContent = state;
+      pauseBtn.disabled = !running;
+      playBtn.disabled = running;
+      stepBtn.disabled = running || isSolved();
+      undoBtn.disabled = running || userHistory.length === 0;
+      clearSelectBtn.disabled = running || selectedPeg === null;
+    }
+
+    function getTopDisk(peg) {
+      const tower = towers[peg];
+      return tower[tower.length - 1];
+    }
+
+    function canMove(from, to) {
+      if (from === to) return false;
+      const disk = getTopDisk(from);
+      if (!disk) return false;
+      const targetTop = getTopDisk(to);
+      return !targetTop || disk < targetTop;
+    }
+
+    function applyMove(from, to, mode) {
+      if (!canMove(from, to)) {
+        const disk = getTopDisk(from);
+        const targetTop = getTopDisk(to);
+        notice.textContent = disk && targetTop
+          ? `非法移动：圆盘 ${disk} 不能放到更小的圆盘 ${targetTop} 上。`
+          : "请选择一个有圆盘的起始柱。";
+        render();
+        updateStats("非法");
+        return false;
+      }
+
+      const disk = towers[from].pop();
+      towers[to].push(disk);
+      userHistory.push({ disk, from, to, mode });
+      activeDisk = disk;
+      selectedPeg = null;
+      render();
+      renderHistory();
+      notice.textContent = `${mode === "auto" ? "自动" : "手动"}移动：圆盘 ${disk} 从 ${pegNames[from]} 到 ${pegNames[to]}。`;
+      updateStats(mode === "auto" ? "演示中" : "尝试中");
+
+      window.setTimeout(() => {
+        activeDisk = null;
+        render();
+      }, durationBySpeed[Number(speedRange.value) - 1]);
+
+      if (isSolved()) {
+        finish();
+      }
+      return true;
+    }
+
+    function startAutoSolve() {
+      resetGame();
+      running = true;
+      playBtn.textContent = "自动求解";
+      updateStats("演示中");
+      tick();
+    }
+
+    function autoStep() {
+      if (isSolved()) return false;
+      const move = solutionMoves[autoIndex];
+      if (!move) return false;
+      const moved = applyMove(move.from, move.to, "auto");
+      if (moved) autoIndex += 1;
+      return moved;
+    }
+
+    function tick() {
+      if (!running) return;
+      const moved = autoStep();
+      if (!moved || isSolved()) return;
+      timer = window.setTimeout(tick, delayBySpeed[Number(speedRange.value) - 1]);
+    }
+
+    function stop(showPaused = true) {
+      running = false;
+      if (timer) {
+        window.clearTimeout(timer);
+        timer = null;
+      }
+      if (showPaused) updateStats(isSolved() ? "完成" : "暂停");
+    }
+
+    function undo() {
+      if (running || userHistory.length === 0) return;
+      const last = userHistory.pop();
+      const disk = towers[last.to].pop();
+      towers[last.from].push(disk);
+      if (last.mode === "auto" && autoIndex > 0) autoIndex -= 1;
+      selectedPeg = null;
+      activeDisk = disk;
+      render();
+      renderHistory();
+      notice.textContent = `已撤回：圆盘 ${last.disk} 回到 ${pegNames[last.from]} 柱。`;
+      updateStats("已撤回");
+      window.setTimeout(() => {
+        activeDisk = null;
+        render();
+      }, durationBySpeed[Number(speedRange.value) - 1]);
+    }
+
+    function selectPeg(peg) {
+      if (running) return;
+      if (selectedPeg === null) {
+        if (!getTopDisk(peg)) {
+          notice.textContent = `${pegNames[peg]} 柱没有可移动的圆盘。`;
+          updateStats("请选择");
+          return;
+        }
+        selectedPeg = peg;
+        notice.textContent = `已选择 ${pegNames[peg]} 柱的圆盘 ${getTopDisk(peg)}，请选择目标柱。`;
+        render();
+        updateStats("已选择");
+        return;
+      }
+
+      const from = selectedPeg;
+      if (from === peg) {
+        selectedPeg = null;
+        notice.textContent = "已取消选择。";
+        render();
+        updateStats("就绪");
+        return;
+      }
+      applyMove(from, peg, "manual");
+    }
+
+    function getPegFromClientX(clientX) {
+      const rect = board.getBoundingClientRect();
+      const xPercent = ((clientX - rect.left) / rect.width) * 100;
+      let nearest = 0;
+      let nearestDistance = Infinity;
+      pegPositions.forEach((position, index) => {
+        const distance = Math.abs(position - xPercent);
+        if (distance < nearestDistance) {
+          nearest = index;
+          nearestDistance = distance;
+        }
+      });
+      return nearest;
+    }
+
+    function moveDraggedDisk(clientX, clientY) {
+      if (!dragState) return;
+      const rect = board.getBoundingClientRect();
+      const x = Math.min(Math.max(clientX - rect.left, 24), rect.width - 24);
+      const y = Math.min(Math.max(clientY - rect.top, 24), rect.height - 24);
+      dragState.element.style.left = `${x}px`;
+      dragState.element.style.bottom = `${rect.height - y}px`;
+    }
+
+    function startDrag(event) {
+      if (running) return;
+      const diskEl = event.target.closest(".disk.top");
+      if (!diskEl) return;
+      const from = Number(diskEl.dataset.peg);
+      const disk = Number(diskEl.dataset.disk);
+      if (getTopDisk(from) !== disk) return;
+
+      selectedPeg = from;
+      activeDisk = disk;
+      dragState = {
+        disk,
+        from,
+        element: diskEl,
+        startX: event.clientX,
+        startY: event.clientY,
+        moved: false
+      };
+      notice.textContent = `已锁定圆盘 ${disk}，点击目标柱或拖动到目标柱释放。`;
+      render();
+      updateStats("已选择");
+      event.preventDefault();
+    }
+
+    function dragMove(event) {
+      if (!dragState) return;
+      const distance = Math.hypot(event.clientX - dragState.startX, event.clientY - dragState.startY);
+      if (distance > 5 && !dragState.moved) {
+        dragState.moved = true;
+        dragState.element = board.querySelector(`.disk[data-disk="${dragState.disk}"]`);
+        dragState.element?.classList.add("dragging");
+        updateStats("拖动中");
+      }
+      if (!dragState.moved) return;
+      moveDraggedDisk(event.clientX, event.clientY);
+      event.preventDefault();
+    }
+
+    function endDrag(event) {
+      if (!dragState) return;
+      const { from, moved } = dragState;
+      const to = getPegFromClientX(event.clientX);
+      const wasDrag = moved;
+      dragState.element?.classList.remove("dragging");
+      dragState = null;
+      activeDisk = null;
+      selectedPeg = null;
+
+      if (wasDrag) {
+        suppressNextClick = true;
+        if (from === to) {
+          notice.textContent = "圆盘回到原柱。";
+          render();
+          updateStats("就绪");
+        } else {
+          applyMove(from, to, "manual");
+        }
+      } else {
+        render();
+      }
+      event.preventDefault();
+    }
+
+    function isSolved() {
+      return towers[2].length === diskCount;
+    }
+
+    function finish() {
+      stop(false);
+      selectedPeg = null;
+      activeDisk = null;
+      render();
+      const extra = userHistory.length === solutionMoves.length ? "刚好达到最优步数。" : `比最优多 ${userHistory.length - solutionMoves.length} 步。`;
+      notice.textContent = `完成！你用了 ${userHistory.length} 步，最优为 ${solutionMoves.length} 步，${extra}`;
+      updateStats("完成");
+    }
+
+    board.addEventListener("pointerdown", startDrag);
+    window.addEventListener("pointermove", dragMove);
+    window.addEventListener("pointerup", endDrag);
+
+    board.addEventListener("click", (event) => {
+      if (suppressNextClick) {
+        suppressNextClick = false;
+        event.preventDefault();
+        return;
+      }
+      const target = event.target.closest("[data-peg]");
+      if (!target) return;
+      selectPeg(Number(target.dataset.peg));
+    });
+
+    playBtn.addEventListener("click", startAutoSolve);
+    pauseBtn.addEventListener("click", () => stop(true));
+    stepBtn.addEventListener("click", () => {
+      if (running) return;
+      if (userHistory.length > 0 && userHistory.some((move) => move.mode === "manual")) {
+        resetGame();
+      }
+      autoStep();
+      updateStats(isSolved() ? "完成" : "单步");
+    });
+    undoBtn.addEventListener("click", undo);
+    resetBtn.addEventListener("click", resetGame);
+    clearSelectBtn.addEventListener("click", () => {
+      selectedPeg = null;
+      notice.textContent = "已取消选择。";
+      render();
+      updateStats("就绪");
+    });
+    diskRange.addEventListener("input", resetGame);
+    speedRange.addEventListener("input", () => {
+      speedValue.textContent = speedLabels[Number(speedRange.value) - 1];
+    });
+    window.addEventListener("resize", () => render(false));
+
+    speedValue.textContent = speedLabels[Number(speedRange.value) - 1];
+    resetGame();
+  </script>
+</body>
+</html>
